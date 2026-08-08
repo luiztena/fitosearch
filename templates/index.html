@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitoSearch — Índice de Fitopatologia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="cabecalho">
+        <p class="eyebrow">Herbário digital · Diagnóstico bibliográfico</p>
+        <h1>FitoSearch<span class="folha">🌱</span></h1>
+        <p class="subtitulo">Busque por doença, sintoma ou cultura e encontre os artigos científicos relacionados.</p>
+    </header>
+
+    <main class="conteudo">
+        <form class="ficha-busca" id="form-busca">
+            <label for="termo-busca" class="rotulo-campo">Termo de busca</label>
+            <div class="linha-busca">
+                <input
+                    type="text"
+                    id="termo-busca"
+                    placeholder="ex.: ferrugem, folha amarelada, soja"
+                    autocomplete="off"
+                />
+                <button type="submit" id="btn-buscar">Buscar</button>
+            </div>
+        </form>
+
+        <div id="loading" class="carregando">
+            <span class="ponto"></span><span class="ponto"></span><span class="ponto"></span>
+            Consultando o acervo…
+        </div>
+
+        <div id="resultados-container" class="resultados"></div>
+    </main>
+
+    <footer class="rodape">
+        <p>Fonte de dados: CrossRef · Uso acadêmico</p>
+    </footer>
+
+    <script>
+        const form = document.getElementById("form-busca");
+        const campoBusca = document.getElementById("termo-busca");
+        const loading = document.getElementById("loading");
+        const container = document.getElementById("resultados-container");
+
+        function exibirResultados(dados) {
+            container.innerHTML = "";
+
+            if (dados.erro) {
+                container.innerHTML = `<div class="estado estado-erro">${dados.erro}</div>`;
+                return;
+            }
+
+            const resultados = dados.resultados || [];
+            if (resultados.length === 0) {
+                container.innerHTML = `<div class="estado estado-vazio">Nenhum artigo encontrado para esse termo. Tente descrever o sintoma de outra forma ou usar o nome da doença.</div>`;
+                return;
+            }
+
+            resultados.forEach(artigo => {
+                const titulo = artigo.titulo || "Título não disponível";
+                const autores = artigo.autores || "Autores desconhecidos";
+                const ano = artigo.ano || "s.d.";
+                const periodico = artigo.periodico || "Periódico desconhecido";
+                const link = artigo.link;
+                const resumo = artigo.resumo
+                    ? `<p class="resumo">${artigo.resumo}</p>`
+                    : `<p class="resumo resumo-vazio">Resumo não disponível.</p>`;
+
+                const card = document.createElement("article");
+                card.className = "ficha-resultado";
+                card.innerHTML = `
+                    <h3 class="titulo-resultado">${link ? `<a href="${link}" target="_blank" rel="noopener">${titulo}</a>` : titulo}</h3>
+                    <div class="meta-resultado">${autores} · ${ano} · ${periodico}</div>
+                    ${resumo}
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        async function realizarBusca(event) {
+            event.preventDefault();
+            const termo = campoBusca.value.trim();
+            if (!termo) return;
+
+            loading.style.display = "flex";
+            container.innerHTML = "";
+
+            try {
+                const resposta = await fetch(`/buscar?q=${encodeURIComponent(termo)}`);
+                if (!resposta.ok) {
+                    const errData = await resposta.json().catch(() => null);
+                    const msg = errData?.erro || `Erro ${resposta.status}`;
+                    exibirResultados({ erro: msg });
+                } else {
+                    const dados = await resposta.json();
+                    exibirResultados(dados);
+                }
+            } catch (error) {
+                exibirResultados({ erro: "Erro de rede ao tentar buscar." });
+            } finally {
+                loading.style.display = "none";
+            }
+        }
+
+        form.addEventListener("submit", realizarBusca);
+    </script>
+</body>
+</html>
